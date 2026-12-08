@@ -1437,6 +1437,37 @@ refreshAll();
 })();
 </script>
 
+<!-- 배경음악: 같은 폴더의 bgm.mp3를 우측 하단 버튼으로 재생/정지합니다. 파일을 불러오지 못하면 버튼은 숨겨집니다. -->
+<audio id="bgm" src="bgm.mp3" loop preload="none"></audio>
+<button type="button" id="bgmBtn" aria-label="배경음악 재생" aria-pressed="false">
+  <svg id="bgmPlay" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+  <svg id="bgmPause" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" hidden><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+</button>
+<style>
+#bgmBtn { position:fixed; right:max(16px,env(safe-area-inset-right,0px)); bottom:calc(16px + env(safe-area-inset-bottom,0px)); z-index:30; width:44px; height:44px; padding:0; border-radius:50%; border:1px solid rgba(255,255,255,.28); background:rgba(14,45,36,.92); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.28); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+#bgmBtn[hidden] { display:none; }
+#bgmBtn svg[hidden] { display:none; }
+#bgmBtn:focus-visible { outline:2px solid #0fa968; outline-offset:2px; }
+</style>
+<script>
+(function () {
+  var a = document.getElementById("bgm"), b = document.getElementById("bgmBtn");
+  var ip = document.getElementById("bgmPlay"), is = document.getElementById("bgmPause");
+  if (!a || !b) return;
+  function sync() {
+    var on = !a.paused;
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", on ? "배경음악 정지" : "배경음악 재생");
+    ip.hidden = on; is.hidden = !on;
+  }
+  a.addEventListener("play", sync); a.addEventListener("pause", sync);
+  a.addEventListener("error", function () { b.hidden = true; });
+  b.addEventListener("click", function () {
+    if (a.paused) { var p = a.play(); if (p && p.catch) p.catch(function () {}); } else { a.pause(); }
+  });
+})();
+</script>
+
 <!--
 PI OVERRIDE ACKNOWLEDGMENT
 Date: 2026-12-06T01:22:56Z
