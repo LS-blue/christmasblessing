@@ -1437,28 +1437,68 @@ refreshAll();
 })();
 </script>
 
-<!-- 배경음악: 같은 폴더의 bgm.mp3를 우측 하단 버튼으로 재생/정지합니다. 파일을 불러오지 못하면 버튼은 숨겨집니다. -->
+<!-- 배경음악: 같은 폴더의 bgm.mp3를 우측 하단 음표 버튼으로 재생/정지합니다. 재생 중에는 음표가 소리 크기에 맞춰 움직입니다(웹 서버로 열었을 때). 파일을 불러오지 못하면 버튼은 숨겨집니다. -->
 <audio id="bgm" src="bgm.mp3" loop preload="none"></audio>
 <button type="button" id="bgmBtn" aria-label="배경음악 재생" aria-pressed="false">
-  <svg id="bgmPlay" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
-  <svg id="bgmPause" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" hidden><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+  <svg id="bgmNote" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M9 3.2v11.6A3.6 3.6 0 1 0 11 18V8.2l8-1.8v6.4A3.6 3.6 0 1 0 21 16V3.6a1 1 0 0 0-1.2-1l-9.8 2.2A1 1 0 0 0 9 3.2z" transform="translate(-1.5 .5) scale(.96)"/></svg>
 </button>
 <style>
 #bgmBtn { position:fixed; right:max(16px,env(safe-area-inset-right,0px)); bottom:calc(16px + env(safe-area-inset-bottom,0px)); z-index:30; width:44px; height:44px; padding:0; border-radius:50%; border:1px solid rgba(255,255,255,.28); background:rgba(14,45,36,.92); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.28); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
 #bgmBtn[hidden] { display:none; }
-#bgmBtn svg[hidden] { display:none; }
 #bgmBtn:focus-visible { outline:2px solid #0fa968; outline-offset:2px; }
+#bgmNote { opacity:.62; transition:opacity .2s; will-change:transform; }
+#bgmBtn[aria-pressed="true"] #bgmNote { opacity:1; }
+#bgmBtn[aria-pressed="true"] { box-shadow:0 4px 14px rgba(0,0,0,.28), 0 0 calc(var(--bgm-lv,0) * 16px) rgba(15,169,104,.9); }
+#bgmBtn.bgm-css[aria-pressed="true"] #bgmNote { animation:bgmBounce .8s ease-in-out infinite; }
+@keyframes bgmBounce { 0%,100% { transform:translateY(0) rotate(-6deg) scale(1); } 50% { transform:translateY(-3px) rotate(6deg) scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { #bgmBtn.bgm-css[aria-pressed="true"] #bgmNote { animation:none; } }
 </style>
 <script>
 (function () {
-  var a = document.getElementById("bgm"), b = document.getElementById("bgmBtn");
-  var ip = document.getElementById("bgmPlay"), is = document.getElementById("bgmPause");
-  if (!a || !b) return;
+  var a = document.getElementById("bgm"), b = document.getElementById("bgmBtn"), n = document.getElementById("bgmNote");
+  if (!a || !b || !n) return;
+  var rm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var ctx = null, an = null, buf = null, raf = 0, smooth = 0, tried = false;
   function sync() {
     var on = !a.paused;
     b.setAttribute("aria-pressed", on ? "true" : "false");
     b.setAttribute("aria-label", on ? "배경음악 정지" : "배경음악 재생");
-    ip.hidden = on; is.hidden = !on;
+    if (on) startViz(); else stopViz();
+  }
+  /* 웹 서버(http/https)로 열렸을 때만 소리 분석을 씁니다. 파일을 직접 연 경우(file://)는 브라우저가
+     분석 시 소리를 막을 수 있어서, 같은 효과의 단순 움직임으로 대신합니다. */
+  function setupAnalyser() {
+    if (tried) return !!an; tried = true;
+    if (!/^https?:$/.test(location.protocol)) return false;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+      ctx = new AC(); var src = ctx.createMediaElementSource(a);
+      an = ctx.createAnalyser(); an.fftSize = 128; an.smoothingTimeConstant = .6;
+      src.connect(an); an.connect(ctx.destination); buf = new Uint8Array(an.frequencyBinCount);
+      return true;
+    } catch (e) { an = null; return false; }
+  }
+  function frame() {
+    an.getByteFrequencyData(buf);
+    var sum = 0, k = Math.min(16, buf.length);
+    for (var i = 0; i < k; i++) sum += buf[i];
+    var lv = Math.min(1, (sum / k) / 170);
+    smooth += (lv - smooth) * .35;
+    var t = performance.now() / 260;
+    n.style.transform = "translateY(" + (-smooth * 3).toFixed(2) + "px) rotate(" + (Math.sin(t) * smooth * 14).toFixed(2) + "deg) scale(" + (1 + smooth * .45).toFixed(3) + ")";
+    b.style.setProperty("--bgm-lv", smooth.toFixed(3));
+    raf = requestAnimationFrame(frame);
+  }
+  function startViz() {
+    if (rm) return;
+    if (setupAnalyser()) {
+      if (ctx.state === "suspended") ctx.resume();
+      b.classList.remove("bgm-css"); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+    } else { b.classList.add("bgm-css"); }
+  }
+  function stopViz() {
+    cancelAnimationFrame(raf); smooth = 0;
+    n.style.transform = ""; b.style.removeProperty("--bgm-lv"); b.classList.remove("bgm-css");
   }
   a.addEventListener("play", sync); a.addEventListener("pause", sync);
   a.addEventListener("error", function () { b.hidden = true; });
